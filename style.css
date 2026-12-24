@@ -104,7 +104,10 @@ main { min-height: 100dvh; display: flex; flex-direction: column; }
 .need b { font-size: 42px; font-weight: 800; color: var(--red); letter-spacing: -.03em; }
 .need small { font-size: 14px; margin-top: 5px; color: var(--soft); white-space: nowrap; }
 .need p { text-align: center; color: var(--soft); font-size: 16px; }
-.need .toggle { min-height: 44px; }
+.switches { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 20px; }
+.need .toggle { min-height: 44px; gap: 8px; }
+.now.count b { color: var(--ink); }
+.badge { position: absolute; inset: 0; margin: auto; width: 150px; height: 150px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 96px; font-weight: 800; line-height: 1; }
 .rack p { width: 100%; text-align: center; font-size: 15px; line-height: 1.2; color: var(--soft); }
 .rack span { flex: 0 1 38px; min-width: 28px; padding: 3px 0 2px; border-radius: 9px; background: var(--blush); text-align: center; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .rack b { display: block; font-size: 18px; } .rack small { font-size: 14px; color: var(--soft); }
@@ -114,7 +117,7 @@ main { min-height: 100dvh; display: flex; flex-direction: column; }
 .controls { display: grid; grid-template-columns: 1fr 1.7fr 1fr; gap: 10px; padding: 8px var(--r) calc(var(--b) + 14px) var(--l); flex: none; width: 100%; max-width: 640px; margin: 0 auto; }
 .controls .btn { min-height: 68px; padding: 6px; font-size: 19px; }
 .controls .wide { grid-column: 1 / -1; }
-.sheet { flex: 1; min-height: 0; overflow: hidden; padding: 8px calc(var(--r) - 8px) 4px calc(var(--l) - 8px); display: flex; flex-direction: column; justify-content: space-between; }
+.sheet { position: relative; flex: 1; min-height: 0; overflow: hidden; padding: 8px calc(var(--r) - 8px) 4px calc(var(--l) - 8px); display: flex; flex-direction: column; justify-content: space-between; }
 .sheet .row { padding: 0; border: 0; gap: 1px; flex: none; position: relative; }
 .sheet .row h2 { width: 100%; font-size: 16px; line-height: 1.2; color: var(--soft); margin: 2px 6px 0; }
 .sheet .row button { font-size: var(--fs); min-width: 1.62em; min-height: 0; padding: .12em 0; line-height: 1; border-radius: 8px; }
@@ -165,7 +168,7 @@ label.field { display: grid; gap: 6px; font-weight: 700; }
 .key.fn { font-size: 14px; background: transparent; box-shadow: inset 0 0 0 2px #dfb5bb; color: var(--deep); }
 .key.fn[aria-pressed=true] { background: var(--deep); color: #fff; }
 .key.w2 { grid-column: span 2; }
-#toast { position: fixed; left: 50%; bottom: calc(var(--b) + 100px); transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: 88vw; text-align: center; }
+#toast { position: fixed; left: 50%; bottom: calc(var(--b) + 100px); transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; width: max-content; max-width: 88vw; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* Phone on its side: numbers left, controls right */

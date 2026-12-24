@@ -31,7 +31,7 @@ const store = {
     catch { toast('This phone could not save that. Storage may be full.'); return false; }
   },
 };
-const prefs = { harmony: true, sound: true, speed: 1, view: 'big', cat: 'christmas', ...store.get('prefs', {}) };
+const prefs = { along: false, harmony: true, sound: true, speed: 1, view: 'big', cat: 'christmas', ...store.get('prefs', {}) };
 const setPref = (k, v) => { prefs[k] = v; store.set('prefs', prefs); };
 let mine = store.get('songs', {});        // id -> song. An id from LIBRARY means her edited copy.
 let timings = store.get('timings', {});   // id -> beats she tapped in
@@ -123,7 +123,8 @@ const stack = n => n.map((x, i) => i ? `<i>${x}</i>` : `<b>${x}</b>`).join('');
 function playerScreen(song) {
   document.title = `${song.title} – Chimely`;
   const items = parse(song.text), full = notesOf(items);
-  let ready = false, i = 0, pages = [], page = 0, timer = 0, playing = false, due = 0, taps = null, lock = null, gone = false;
+  let ready = false, count = 0, i = 0, pages = [], page = 0, timer = 0, playing = false, due = 0, taps = null, lock = null, gone = false;
+  const audible = () => prefs.sound && !prefs.along; // Play along stays quiet for the real chimes
   const shown = k => prefs.harmony ? full[k] : full[k].slice(0, 1);
   const beats = () => beatsOf({ beats: timings[song.id] }, full.length) || beatsOf(song, full.length);
   const sectionAt = []; let sec = '';
@@ -144,9 +145,11 @@ function playerScreen(song) {
     $('#view').innerHTML = `<section class="need"><h2>You need ${need.length === 1 ? 'this chime' : `these ${need.length} chimes`}</h2>
       <ul>${need.map(([n, c]) => `<li><b>${n}</b><small>${NOTES[n - 1]} · ${c} ${c === 1 ? 'hit' : 'hits'}</small></li>`).join('')}</ul>
       ${skip.length ? `<p>Not needed: ${skip.join(', ')}</p>` : ''}
-      ${extra ? `<label class="toggle"><span>Include harmony</span><input type="checkbox" ${prefs.harmony ? 'checked' : ''}></label>` : ''}</section>`;
-    if (extra) $('.need input').onchange = e => { setPref('harmony', e.target.checked); setup(); $('.need input').focus(); };
-    $('.controls').innerHTML = '<button class="btn primary wide" data-a="begin">Start song</button>';
+      <div class="switches">${extra ? `<label class="toggle"><span>Harmony</span><input type="checkbox" id="sh" ${prefs.harmony ? 'checked' : ''}></label>` : ''}
+        <label class="toggle"><span>Play along</span><input type="checkbox" id="sa" ${prefs.along ? 'checked' : ''}></label></div></section>`;
+    if (extra) $('#sh').onchange = e => { setPref('harmony', e.target.checked); setup(); $('#sh').focus(); };
+    $('#sa').onchange = e => { setPref('along', e.target.checked); setup(); $('#sa').focus(); };
+    $('.controls').innerHTML = `<button class="btn primary wide" data-a="begin">${prefs.along ? 'Count me in' : 'Start song'}</button>`;
   }
 
   function build() {
@@ -171,7 +174,7 @@ function playerScreen(song) {
         if (p) { page = Math.min(pages.length - 1, Math.max(0, page + +p.dataset.p)); return showPage(); }
         const b = e.target.closest('[data-k]'); if (!b) return;
         if (taps) return tap();
-        stop(); i = +b.dataset.k; if (prefs.sound) strike(shown(i)); draw();
+        stop(); i = +b.dataset.k; if (audible()) strike(shown(i)); draw();
       };
     }
     $('.rack').innerHTML = `<p>Chimes needed, and times hit</p>` + tally(full, prefs.harmony).map(([n, c]) => `<span data-n="${n}" aria-label="Chime ${n}, ${c} ${c === 1 ? 'time' : 'times'}"><b>${n}</b><small>×${c}</small></span>`).join('');
@@ -217,33 +220,36 @@ function playerScreen(song) {
     $('[data-p="-1"]').disabled = !page; $('[data-p="1"]').disabled = page === pages.length - 1;
   }
 
+  const nextUp = from => `<span class="next">${[0, 1, 2, 3].map(d => i + from + d).filter(k => k < full.length).map(k => `<span>${stack(shown(k)).replace(/<\/?b>/g, '')}</span>`).join('')}</span>`;
   function draw(pop) {
     if (!ready) return;
     const end = i >= full.length, now = end ? [] : shown(i);
     if (prefs.view === 'big') {
       const s = $('.stage');
-      s.setAttribute('aria-label', end ? 'Play again' : `Now ${now.join(' and ')}. Tap for the next number.`);
-      s.innerHTML = end ? `<span class="done">The end!<small class="hint">Tap to start over</small></span>` : `
+      s.setAttribute('aria-label', count ? `Starting in ${count}. Tap to stop.` : end ? 'Play again' : `Now ${now.join(' and ')}. Tap for the next number.`);
+      s.innerHTML = count ? `<span class="where">Get ready</span><span class="now count pop"><b>${count}</b></span>${nextUp(0)}` : end ? `<span class="done">The end!<small class="hint">Tap to start over</small></span>` : `
         <span class="where">${sectionAt[i] ? esc(sectionAt[i]) + ' · ' : ''}${i + 1} of ${full.length}</span>
         <span class="now ${pop ? 'pop' : ''} ${now.length > 2 ? 'three' : ''}">${stack(now)}</span>
-        <span class="next">${[1, 2, 3, 4].filter(d => i + d < full.length).map(d => `<span>${stack(shown(i + d)).replace(/<\/?b>/g, '')}</span>`).join('')}</span>`;
+        ${nextUp(1)}`;
     } else {
       for (const b of $$('.row button')) {
         const k = +b.dataset.k; b.classList.toggle('past', k < i);
         if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       }
       if (pages.length) follow();
+      $('.badge')?.remove();
+      if (count) $('.sheet').insertAdjacentHTML('beforeend', `<div class="badge" role="status">${count}</div>`);
     }
     $$('.rack span').forEach(s => { const n = +s.dataset.n; s.className = now[0] === n ? 'on' : now.includes(n) ? 'on2' : ''; });
     $('.controls').innerHTML = taps
       ? `<button class="btn wide" data-a="cancel">Stop without saving</button>`
       : `<button class="btn" data-a="prev" ${i ? '' : 'disabled'}>Back</button>
-         <button class="btn primary" data-a="play">${playing ? I.pause + ' Pause' : I.play + (end ? ' Play again' : ' Listen')}</button>
+         <button class="btn primary" data-a="play">${playing ? I.pause + ' Pause' : I.play + (end ? ' Play again' : prefs.along ? ' Play along' : ' Listen')}</button>
          <button class="btn" data-a="${end ? 'restart' : 'next'}">${end ? 'Start' : 'Next'}</button>`;
   }
   $('.controls').onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-    if (a === 'begin') { ready = true; build(); return ($('.stage') || $('[data-a=play]')).focus({ preventScroll: true }); }
+    if (a === 'begin') { ready = true; build(); if (prefs.along) start(); return $('[data-a=play]').focus({ preventScroll: true }); }
     if (a === 'play') { if (playing) { stop(); draw(); } else start(); }
     else if (a === 'next') tap();
     else if (a === 'prev') { stop(); i = Math.max(0, i - 1); draw(); }
@@ -258,7 +264,7 @@ function playerScreen(song) {
   function tap() {
     if (playing) { stop(); return draw(); }
     if (i >= full.length) { i = 0; return draw(); }
-    if (prefs.sound || taps) strike(shown(i));
+    if (audible() || taps) strike(shown(i));
     if (taps) taps.push(performance.now());
     i++;
     if (taps && i >= full.length) finishTiming();
@@ -268,41 +274,53 @@ function playerScreen(song) {
   function start() {
     wake();
     if (i >= full.length) i = 0;
-    playing = true; due = performance.now(); step();
+    playing = true;
+    if (prefs.along) { count = 3; countIn(); } else begin();
+  }
+  function begin() { due = performance.now(); step(); }
+  const beatMs = () => { const b = beats(); return 60000 / ((b && timings[song.id] ? 100 : song.bpm || (b ? 110 : 100)) * prefs.speed); };
+  // 3, 2, 1 in time with the song. Fast songs count every other beat.
+  function countIn() {
+    if (gone || !playing) return;
+    draw(true);
+    let ms = beatMs(); while (ms < 600) ms *= 2; ms = Math.min(ms, 1200);
+    timer = setTimeout(() => { if (--count) countIn(); else begin(); }, ms);
   }
   function step() {
     if (gone || !playing) return;
     if (i >= full.length) { stop(); return draw(); }
-    if (prefs.sound) strike(shown(i));
+    if (audible()) strike(shown(i));
     draw(true);
-    const b = beats(), ms = 60000 / ((b && timings[song.id] ? 100 : song.bpm || (b ? 110 : 100)) * prefs.speed) * (b ? b[i] : 1);
+    const b = beats(), ms = beatMs() * (b ? b[i] : 1);
     due += ms;
     if (due < performance.now()) due = performance.now() + ms; // phone was asleep
     timer = setTimeout(() => { i++; step(); }, due - performance.now());
   }
-  function stop() { playing = false; clearTimeout(timer); }
+  function stop() { playing = false; count = 0; clearTimeout(timer); }
 
   function finishTiming() {
     const gaps = taps.slice(1).map((t, k) => (t - taps[k]) / 600); // saved as beats at 100 per minute
     gaps.push(gaps.length ? Math.max(...gaps.slice(-4)) : 1);
     taps = null; i = 0;
-    if (saveTimings(song.id, gaps.map(g => Math.round(Math.max(g, .05) * 1000) / 1000))) { setPref('speed', 1); toast('Timing saved. Tap Listen to hear it.'); }
+    if (saveTimings(song.id, gaps.map(g => Math.round(Math.max(g, .05) * 1000) / 1000))) { setPref('speed', 1); toast(prefs.along ? 'Timing saved.' : 'Timing saved. Tap Listen to hear it.'); }
   }
 
   function options() {
     stop(); draw();
     const d = dialog(`<h2>Options</h2>
+      <label class="toggle"><span>Play along<small>Counts 3, 2, 1, then the numbers move by themselves with no sound</small></span><input type="checkbox" id="al" ${prefs.along ? 'checked' : ''}></label>
       <label class="toggle"><span>Harmony numbers<small>Show the second row of numbers</small></span><input type="checkbox" id="h" ${prefs.harmony ? 'checked' : ''}></label>
-      <label class="toggle"><span>Chime sounds<small>Turn off when playing the real chimes</small></span><input type="checkbox" id="s" ${prefs.sound ? 'checked' : ''}></label>
+      <label class="toggle"><span>Chime sounds<small>Heard when you tap or listen</small></span><input type="checkbox" id="s" ${prefs.sound ? 'checked' : ''}></label>
       <div class="speed"><button class="btn" data-d="-1" aria-label="Slower">−</button><span id="sp"></span><button class="btn" data-d="1" aria-label="Faster">+</button></div>
       <button class="btn" id="t">Tap in the timing</button>
-      <p class="hint">Tap along once at the right rhythm and Listen will copy you.</p>
+      <p class="hint">Tap along once at the right rhythm and the app will copy you.</p>
       ${timings[song.id] ? '<button class="btn" id="tr">Remove my timing</button>' : ''}
       <button class="btn" id="e">Fix or change numbers</button>
       ${mine[song.id] ? `<button class="btn" id="x">${builtIn(song.id) ? 'Put back the original' : 'Delete this song'}</button>` : ''}
       <button class="btn primary" data-close>Done</button>`);
     const sp = () => { $('#sp', d).textContent = `Speed ${Math.round(prefs.speed * 100)}%`; };
     sp();
+    $('#al', d).onchange = e => { setPref('along', e.target.checked); build(); };
     $('#h', d).onchange = e => { setPref('harmony', e.target.checked); build(); };
     $('#s', d).onchange = e => setPref('sound', e.target.checked);
     $$('[data-d]', d).forEach(b => b.onclick = () => { setPref('speed', Math.min(2, Math.max(.4, Math.round((prefs.speed + b.dataset.d * .1) * 10) / 10))); sp(); });
