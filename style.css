@@ -96,6 +96,15 @@ main { min-height: 100dvh; display: flex; flex-direction: column; }
 .next span:nth-child(n+3) { opacity: .72; }
 .done { font-size: 40px; font-weight: 800; color: var(--red); line-height: 1.1; flex: 1; display: grid; place-content: center; gap: 20px; }
 .rack { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 3px; padding: 4px var(--r) 2px var(--l); flex: none; }
+.setup .seg, .setup .rack { display: none; }
+.need { flex: 1; min-height: 0; padding: 14px var(--r) 4px var(--l); display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 640px; margin: 0 auto; }
+.need h2 { font-size: 25px; line-height: 1.15; text-align: center; }
+.need ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(0, 116px); gap: 8px; align-content: center; }
+.need li { background: var(--blush); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; font-variant-numeric: tabular-nums; }
+.need b { font-size: 42px; font-weight: 800; color: var(--red); letter-spacing: -.03em; }
+.need small { font-size: 14px; margin-top: 5px; color: var(--soft); white-space: nowrap; }
+.need p { text-align: center; color: var(--soft); font-size: 16px; }
+.need .toggle { min-height: 44px; }
 .rack p { width: 100%; text-align: center; font-size: 15px; line-height: 1.2; color: var(--soft); }
 .rack span { flex: 0 1 38px; min-width: 28px; padding: 3px 0 2px; border-radius: 9px; background: var(--blush); text-align: center; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .rack b { display: block; font-size: 18px; } .rack small { font-size: 14px; color: var(--soft); }
@@ -166,6 +175,9 @@ label.field { display: grid; gap: 6px; font-weight: 700; }
   .player .stage, .player .sheet { grid-area: 2 / 1 / 4 / 2; }
   .player .seg { grid-area: 2 / 2; align-self: start; margin: 10px var(--r) 0 0; }
   .player .seg button { font-size: 14px; }
+  .player.setup { display: flex; } .setup .controls { padding-left: var(--l); }
+  .need { max-width: none; padding-top: 6px; gap: 4px; } .need h2 { font-size: 20px; } .need ul { grid-template-columns: repeat(9, 1fr); gap: 6px; }
+  .need b { font-size: 32px; } .need small { font-size: 12px; margin-top: 2px; } .need p { font-size: 14px; } .need .toggle { min-height: 36px; }
   .player .rack { grid-area: 2 / 2; align-self: end; padding: 0 var(--r) 0 0; gap: 3px; } .player .rack p { display: none; }
   
   .rack b { font-size: 14px; } .rack small { font-size: 12px; } .player .rack span { flex-basis: 28px; padding: 1px 0; }

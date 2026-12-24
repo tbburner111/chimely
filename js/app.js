@@ -123,7 +123,7 @@ const stack = n => n.map((x, i) => i ? `<i>${x}</i>` : `<b>${x}</b>`).join('');
 function playerScreen(song) {
   document.title = `${song.title} – Chimely`;
   const items = parse(song.text), full = notesOf(items);
-  let i = 0, pages = [], page = 0, timer = 0, playing = false, due = 0, taps = null, lock = null, gone = false;
+  let ready = false, i = 0, pages = [], page = 0, timer = 0, playing = false, due = 0, taps = null, lock = null, gone = false;
   const shown = k => prefs.harmony ? full[k] : full[k].slice(0, 1);
   const beats = () => beatsOf({ beats: timings[song.id] }, full.length) || beatsOf(song, full.length);
   const sectionAt = []; let sec = '';
@@ -132,12 +132,26 @@ function playerScreen(song) {
   app.className = 'player';
   app.innerHTML = `${bar(song.title, 'songs', '<button class="icon text" id="opts">Options</button>')}
     <div class="seg"><button data-v="big">Big numbers</button><button data-v="all">Whole song</button></div>
-    <div id="view" style="display:contents"></div><div class="rack"></div><div class="controls"></div>`;
+    <div id="view" style="display:contents"></div><button class="rack" aria-label="Show the chimes needed"></button><div class="controls"></div>`;
   $('.back').onclick = () => go('#/songs');
   $('#opts').onclick = options;
   $('.seg').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { setPref('view', v); build(); } };
 
+  // First screen of every song: exactly which chimes to set out.
+  function setup() {
+    const need = tally(full, prefs.harmony), skip = NOTES.map((_, k) => k + 1).filter(n => !need.some(([c]) => c === n));
+    const extra = chimesUsed(full).length > chimesUsed(full, false).length || full.some(n => n.length > 1);
+    $('#view').innerHTML = `<section class="need"><h2>You need ${need.length === 1 ? 'this chime' : `these ${need.length} chimes`}</h2>
+      <ul>${need.map(([n, c]) => `<li><b>${n}</b><small>${NOTES[n - 1]} · ${c} ${c === 1 ? 'hit' : 'hits'}</small></li>`).join('')}</ul>
+      ${skip.length ? `<p>Not needed: ${skip.join(', ')}</p>` : ''}
+      ${extra ? `<label class="toggle"><span>Include harmony</span><input type="checkbox" ${prefs.harmony ? 'checked' : ''}></label>` : ''}</section>`;
+    if (extra) $('.need input').onchange = e => { setPref('harmony', e.target.checked); setup(); $('.need input').focus(); };
+    $('.controls').innerHTML = '<button class="btn primary wide" data-a="begin">Start song</button>';
+  }
+
   function build() {
+    app.classList.toggle('setup', !ready);
+    if (!ready) return setup();
     $$('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === prefs.view));
     if (prefs.view === 'big') {
       $('#view').innerHTML = `<button class="stage" aria-label="Next number"></button>`;
@@ -160,7 +174,7 @@ function playerScreen(song) {
         stop(); i = +b.dataset.k; if (prefs.sound) strike(shown(i)); draw();
       };
     }
-    $('.rack').innerHTML = `<p>Times each chime is hit</p>` + tally(full, prefs.harmony).map(([n, c]) => `<span data-n="${n}" aria-label="Chime ${n}, ${c} ${c === 1 ? 'time' : 'times'}"><b>${n}</b><small>×${c}</small></span>`).join('');
+    $('.rack').innerHTML = `<p>Chimes needed, and times hit</p>` + tally(full, prefs.harmony).map(([n, c]) => `<span data-n="${n}" aria-label="Chime ${n}, ${c} ${c === 1 ? 'time' : 'times'}"><b>${n}</b><small>×${c}</small></span>`).join('');
     draw();
     fit();
   }
@@ -204,6 +218,7 @@ function playerScreen(song) {
   }
 
   function draw(pop) {
+    if (!ready) return;
     const end = i >= full.length, now = end ? [] : shown(i);
     if (prefs.view === 'big') {
       const s = $('.stage');
@@ -228,6 +243,7 @@ function playerScreen(song) {
   }
   $('.controls').onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'begin') { ready = true; build(); return ($('.stage') || $('[data-a=play]')).focus({ preventScroll: true }); }
     if (a === 'play') { if (playing) { stop(); draw(); } else start(); }
     else if (a === 'next') tap();
     else if (a === 'prev') { stop(); i = Math.max(0, i - 1); draw(); }
@@ -235,6 +251,8 @@ function playerScreen(song) {
     else if (a === 'cancel') { taps = null; i = 0; draw(); toast('Timing not changed.'); }
     $(`.controls [data-a="${a}"]:not(:disabled)`)?.focus({ preventScroll: true });
   };
+
+  $('.rack').onclick = () => { if (!taps) { stop(); ready = false; build(); } };
 
   // Tapping means "I hit this one": it sounds, then the next number comes up.
   function tap() {
@@ -288,7 +306,7 @@ function playerScreen(song) {
     $('#h', d).onchange = e => { setPref('harmony', e.target.checked); build(); };
     $('#s', d).onchange = e => setPref('sound', e.target.checked);
     $$('[data-d]', d).forEach(b => b.onclick = () => { setPref('speed', Math.min(2, Math.max(.4, Math.round((prefs.speed + b.dataset.d * .1) * 10) / 10))); sp(); });
-    $('#t', d).onclick = () => { d.close(); if (prefs.view !== 'big') { setPref('view', 'big'); } i = 0; taps = []; build(); toast('Tap the big number in rhythm, all the way through.'); };
+    $('#t', d).onclick = () => { d.close(); if (prefs.view !== 'big') { setPref('view', 'big'); } ready = true; i = 0; taps = []; build(); toast('Tap the big number in rhythm, all the way through.'); };
     if ($('#tr', d)) $('#tr', d).onclick = () => { if (saveTimings(song.id, null)) { d.close(); toast('Timing removed.'); } };
     $('#e', d).onclick = () => go('#/edit/' + encodeURIComponent(song.id));
     if ($('#x', d)) $('#x', d).onclick = e => {
@@ -312,6 +330,7 @@ function playerScreen(song) {
   });
   const keys = e => {
     if (document.querySelector('dialog[open]')) return;
+    if (!ready) return;
     if (e.key === 'ArrowRight') tap();
     else if (e.key === 'ArrowLeft' && !taps) { stop(); i = Math.max(0, i - 1); draw(); }
   };
