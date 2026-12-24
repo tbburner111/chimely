@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIBRARY, CATEGORIES } from '../js/songs.js';
-import { parse, serialize, notesOf, beatsOf, parseLoose, chimesUsed, freq, noteName } from '../js/core.js';
+import { parse, serialize, notesOf, beatsOf, parseLoose, chimesUsed, tally, freq, noteName } from '../js/core.js';
 import { readMidi, fitToChimes } from '../js/files.js';
 
 test('library is well formed', () => {
@@ -20,6 +20,11 @@ test('pencilled chime lists on the sheets match', () => {
   const used = id => chimesUsed(notesOf(parse(LIBRARY.find(s => s.id === id).text)), false);
   assert.deepEqual(used('jingle-bells'), [5, 7, 9, 10, 12, 14, 15, 17, 19]);
   assert.deepEqual(used('first-noel'), [5, 7, 9, 10, 12, 14, 16, 17]);
+});
+test('tally counts every hit', () => {
+  const notes = [[12, 8], [8], [12]];
+  assert.deepEqual(tally(notes), [[8, 2], [12, 2]]);
+  assert.deepEqual(tally(notes, false), [[8, 1], [12, 2]]);
 });
 test('note chart', () => {
   assert.equal(noteName(1), 'B♭'); assert.equal(noteName(19), 'E');

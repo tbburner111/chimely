@@ -52,6 +52,11 @@ export function chimesUsed(notes, harmony = true) {
   return [...new Set(notes.flatMap(n => harmony ? n : n.slice(0, 1)))].sort((a, b) => a - b);
 }
 
+// How many times each chime is hit: [[chime, count], ...] from low to high.
+export function tally(notes, harmony = true) {
+  return chimesUsed(notes, harmony).map(c => [c, notes.filter(n => harmony ? n.includes(c) : n[0] === c).length]);
+}
+
 // Pasted text may use letters (C D E) as on the bell song sheet.
 export function parseLoose(text) {
   if (/\d/.test(text)) return parse(text.replace(/[–—]/g, '-'));

@@ -1,5 +1,5 @@
 import { LIBRARY, CATEGORIES } from './songs.js';
-import { NOTES, COUNT, parse, parseLoose, serialize, notesOf, beatsOf, chimesUsed } from './core.js';
+import { NOTES, COUNT, parse, parseLoose, serialize, notesOf, beatsOf, chimesUsed, tally } from './core.js';
 import { readSongFile, fitToChimes } from './files.js';
 import { strike, wake } from './sound.js';
 
@@ -89,6 +89,7 @@ function homeScreen() {
 let query = '';
 function songsScreen() {
   document.title = 'Songs – Chimely';
+  app.className = 'picker';
   app.innerHTML = `${bar('Pick a song', 'Home')}
     <div class="page"><input class="search" type="search" placeholder="Find a song" aria-label="Find a song" value="${esc(query)}">
     <div class="chips"></div><ul class="songs"></ul></div>`;
@@ -100,8 +101,9 @@ function songsScreen() {
       .sort((a, b) => a.title.localeCompare(b.title));
     $('.songs').innerHTML = list.map(s => {
       const c = chimesUsed(notesOf(parse(s.text)), prefs.harmony).length;
-      return `<li><button data-id="${esc(s.id)}"><span><b>${esc(s.title)}</b><small>Uses ${c} chimes</small></span>${I.go}</button></li>`;
+      return `<li><button data-id="${esc(s.id)}"><span><b>${esc(s.title)}</b><small>${c} chimes</small></span></button></li>`;
     }).join('') || `<li class="empty">${q ? 'No songs match that. Try fewer letters.' : 'Songs you add will show up here.<br><button class="btn primary" data-add>Import Music</button>'}</li>`;
+    $('.songs').classList.toggle('long', list.length > 18);
   };
   draw();
   $('.search').oninput = e => { query = e.target.value; draw(); };
@@ -121,7 +123,7 @@ const stack = n => n.map((x, i) => i ? `<i>${x}</i>` : `<b>${x}</b>`).join('');
 function playerScreen(song) {
   document.title = `${song.title} – Chimely`;
   const items = parse(song.text), full = notesOf(items);
-  let i = 0, timer = 0, playing = false, due = 0, taps = null, lock = null, gone = false;
+  let i = 0, pages = [], page = 0, timer = 0, playing = false, due = 0, taps = null, lock = null, gone = false;
   const shown = k => prefs.harmony ? full[k] : full[k].slice(0, 1);
   const beats = () => beatsOf({ beats: timings[song.id] }, full.length) || beatsOf(song, full.length);
   const sectionAt = []; let sec = '';
@@ -141,21 +143,64 @@ function playerScreen(song) {
       $('#view').innerHTML = `<button class="stage" aria-label="Next number"></button>`;
       $('.stage').onclick = tap;
     } else {
-      let k = 0, html = '<div class="row">';
+      // The paper's line endings are skipped here so the song can fill the screen.
+      let k = 0, html = '';
       for (const it of items) {
         if (it.n) { html += `<button data-k="${k}">${stack(shown(k)).replace(/<\/?b>/g, '')}</button>`; k++; }
         else if (it.bar) html += '<span class="tick"></span>';
-        else html += `</div>${it.sec ? `<h2>${esc(it.sec)}</h2>` : ''}<div class="row">`;
+        else if (it.sec) html += `<h2>${esc(it.sec)}</h2>`;
       }
-      $('#view').innerHTML = `<div class="sheet">${(html + '</div>').replace(/<div class="row"><\/div>/g, '')}</div>`;
+      $('#view').innerHTML = `<div class="sheet"><div class="row">${html}</div><div class="turn" hidden>
+        <button class="btn" data-p="-1" aria-label="Previous page">${I.back}</button><span aria-live="polite"></span><button class="btn" data-p="1" aria-label="Next page">${I.go}</button></div></div>`;
       $('.sheet').onclick = e => {
+        const p = e.target.closest('[data-p]');
+        if (p) { page = Math.min(pages.length - 1, Math.max(0, page + +p.dataset.p)); return showPage(); }
         const b = e.target.closest('[data-k]'); if (!b) return;
         if (taps) return tap();
         stop(); i = +b.dataset.k; if (prefs.sound) strike(shown(i)); draw();
       };
     }
-    $('.rack').innerHTML = `<p>Chimes for this song</p>` + chimesUsed(full, prefs.harmony).map(n => `<span data-n="${n}">${n}</span>`).join('');
+    $('.rack').innerHTML = `<p>Times each chime is hit</p>` + tally(full, prefs.harmony).map(([n, c]) => `<span data-n="${n}" aria-label="Chime ${n}, ${c} ${c === 1 ? 'time' : 'times'}"><b>${n}</b><small>×${c}</small></span>`).join('');
     draw();
+    fit();
+  }
+
+  // Use the biggest numbers that show the whole song at once. Below a readable
+  // size, split it into pages instead; they turn by themselves as the song plays.
+  function fit() {
+    const box = $('.sheet'), row = $('.row'), turn = $('.turn'); if (!row) return;
+    const kids = [...row.children], size = px => row.style.setProperty('--fs', px + 'px');
+    kids.forEach(x => { x.hidden = false; }); turn.hidden = true;
+    const space = () => { const c = getComputedStyle(box); return box.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - (turn.hidden ? 0 : turn.offsetHeight); };
+    let px = 34; size(px);
+    while (row.offsetHeight > space() && px > 20) size(--px);
+    pages = [0];
+    if (row.offsetHeight > space()) {
+      turn.hidden = false; size(px = 22);
+      const room = space(), at = kids.map(x => [x.offsetTop, x.offsetTop + x.offsetHeight]);
+      let top = at[0][0], rowStart = 0;
+      kids.forEach((x, k) => {
+        if (k && at[k][0] >= Math.max(...at.slice(rowStart, k).map(a => a[1]))) rowStart = k;
+        if (at[k][1] - top > room && rowStart > pages.at(-1)) {
+          // Keep a heading with the numbers under it.
+          pages.push(kids[rowStart - 1].tagName === 'H2' ? rowStart - 1 : rowStart); top = at[pages.at(-1)][0];
+        }
+      });
+    }
+    follow();
+  }
+  // Show the page that holds the current number.
+  function follow() {
+    const kids = [...$('.row').children], cur = kids.findIndex(x => +x.dataset.k === i);
+    page = cur < 0 ? pages.length - 1 : pages.findLastIndex(p => p <= cur); showPage();
+  }
+  function showPage() {
+    const kids = [...$('.row').children], from = pages[page], to = pages[page + 1] ?? kids.length;
+    kids.forEach((x, k) => { x.hidden = k < from || k >= to; });
+    if (pages.length < 2) return;
+    const ahead = kids.slice(to).filter(x => x.dataset.k).slice(0, 3).map(x => shown(+x.dataset.k).join('/'));
+    $('.turn span').innerHTML = `Page ${page + 1} of ${pages.length}${ahead.length ? `<small>Next up: ${ahead.join(', ')}</small>` : ''}`;
+    $('[data-p="-1"]').disabled = !page; $('[data-p="1"]').disabled = page === pages.length - 1;
   }
 
   function draw(pop) {
@@ -172,11 +217,7 @@ function playerScreen(song) {
         const k = +b.dataset.k; b.classList.toggle('past', k < i);
         if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       }
-      const box = $('.sheet'), cur = $('[aria-current]');
-      if (cur) {
-        const y = cur.getBoundingClientRect().top - box.getBoundingClientRect().top;
-        if (y < 10 || y > box.clientHeight * 0.55) box.scrollBy({ top: y - box.clientHeight * 0.25, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      }
+      if (pages.length) follow();
     }
     $$('.rack span').forEach(s => { const n = +s.dataset.n; s.className = now[0] === n ? 'on' : now.includes(n) ? 'on2' : ''; });
     $('.controls').innerHTML = taps
@@ -264,14 +305,19 @@ function playerScreen(song) {
     if (document.visibilityState !== 'visible') { stop(); if (!gone) draw(); return; }
     try { const l = await navigator.wakeLock?.request('screen'); if (gone) l?.release(); else lock = l; } catch {}
   };
+  let width = 0, height = 0;
+  const sizes = new ResizeObserver(() => {
+    if (innerWidth === width && innerHeight === height) return;
+    width = innerWidth; height = innerHeight; fit();
+  });
   const keys = e => {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'ArrowRight') tap();
     else if (e.key === 'ArrowLeft' && !taps) { stop(); i = Math.max(0, i - 1); draw(); }
   };
   document.addEventListener('visibilitychange', stayAwake); document.addEventListener('keydown', keys);
-  leave = () => { gone = true; stop(); lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', stayAwake); document.removeEventListener('keydown', keys); };
-  build(); stayAwake();
+  leave = () => { gone = true; stop(); sizes.disconnect(); lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', stayAwake); document.removeEventListener('keydown', keys); };
+  build(); sizes.observe(app); document.fonts?.ready.then(() => { if (!gone) fit(); }); stayAwake();
 }
 
 function dialog(html) {
@@ -288,11 +334,11 @@ function dialog(html) {
 let refPhoto = null; // object URL of the sheet being copied
 function importScreen() {
   document.title = 'Import Music – Chimely';
-  app.innerHTML = `${bar('Import Music', 'Home')}<div class="page"><h2>How would you like to add a song?</h2>
+  app.innerHTML = `${bar('Import Music', 'Home')}<div class="page"><h2>Add a song</h2>
     <div class="ways">
       <button class="way" id="type">${I.keys}<span><b>Type the numbers</b><span>Tap them in on a chime keypad</span></span></button>
-      <button class="way" id="photo">${I.photo}<span><b>Copy from a photo</b><span>Keep a picture of the sheet on screen while you tap in the numbers</span></span></button>
-      <button class="way" id="file">${I.note}<span><b>Open a music file</b><span>Turns regular sheet music files (MIDI or MusicXML) into chime numbers</span></span></button>
+      <button class="way" id="photo">${I.photo}<span><b>Copy from a photo</b><span>See the sheet while you tap in the numbers</span></span></button>
+      <button class="way" id="file">${I.note}<span><b>Open a music file</b><span>Turns MIDI or MusicXML files into chime numbers</span></span></button>
     </div>
     <div class="backup"><h2>Backup</h2><p class="hint">Your added songs and changes live only on this phone. Save a copy to keep them safe.</p>
       <div class="two"><button class="btn" id="save">Save a copy</button><button class="btn" id="load">Restore</button></div></div>
